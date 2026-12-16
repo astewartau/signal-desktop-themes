@@ -1,0 +1,65 @@
+#!/bin/bash
+# Frosted blur behind Signal Desktop on KDE Plasma 6 (Wayland), using the KWin
+# effect Better Blur DX (AUR: kwin-effects-better-blur-dx), which can blur a
+# window by its class. It replaces KWin's own blur effect, which it conflicts
+# with; other windows that ask for blur still get it. Signal's classes are
+# added to the effect's list, so other apps blurred the same way (such as
+# claude-desktop-everforest) keep their blur. Run as your own user.
+#
+#   ./kwin-blur on [strength]   blur Signal (strength 1-15; default: leave as set, or 7)
+#   ./kwin-blur off             stop blurring Signal; with no classes left, back to KWin's own blur
+set -euo pipefail
+
+GROUP=Effect-better-blur-dx
+MINE=(signal Signal signal-desktop)
+effects() { qdbus6 org.kde.KWin /Effects "org.kde.kwin.Effects.$1" "$2" >/dev/null; }
+classes() { kreadconfig6 --file kwinrc --group $GROUP --key WindowClasses; }
+mine() { local c; for c in "${MINE[@]}"; do [[ $1 == "$c" ]] && return 0; done; return 1; }
+
+# The current list without Signal's classes, one per line.
+others() {
+  local line
+  while IFS= read -r line; do
+    [[ -n $line ]] && ! mine "$line" && printf '%s\n' "$line"
+  done < <(classes)
+  return 0
+}
+
+case ${1:-} in
+  on)
+    [[ -f /usr/lib/qt6/plugins/kwin/effects/plugins/better_blur_dx.so ]] ||
+      { echo "Install kwin-effects-better-blur-dx first." >&2; exit 1; }
+    list=$( { others; printf '%s\n' "${MINE[@]}"; } )
+    kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled false
+    kwriteconfig6 --file kwinrc --group Plugins --key better_blur_dxEnabled true
+    kwriteconfig6 --file kwinrc --group $GROUP --key WindowClasses "$list"
+    kwriteconfig6 --file kwinrc --group $GROUP --key BlurMatching true
+    kwriteconfig6 --file kwinrc --group $GROUP --key BlurNonMatching false
+    if [[ -n ${2:-} ]]; then
+      kwriteconfig6 --file kwinrc --group $GROUP --key BlurStrength "$2"
+    elif [[ -z $(kreadconfig6 --file kwinrc --group $GROUP --key BlurStrength) ]]; then
+      kwriteconfig6 --file kwinrc --group $GROUP --key BlurStrength 7
+    fi
+    [[ -n $(kreadconfig6 --file kwinrc --group $GROUP --key NoiseStrength) ]] ||
+      kwriteconfig6 --file kwinrc --group $GROUP --key NoiseStrength 6
+    effects unloadEffect blur || true
+    effects loadEffect better_blur_dx
+    effects reconfigureEffect better_blur_dx
+    echo "Blur on for Signal."
+    ;;
+  off)
+    list=$(others)
+    kwriteconfig6 --file kwinrc --group $GROUP --key WindowClasses "$list"
+    if [[ -z $list ]]; then
+      kwriteconfig6 --file kwinrc --group Plugins --key better_blur_dxEnabled false
+      kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled true
+      effects unloadEffect better_blur_dx || true
+      effects loadEffect blur
+      echo "Blur off; back to KWin's own blur."
+    else
+      effects reconfigureEffect better_blur_dx
+      echo "Blur off for Signal; other blurred apps keep it."
+    fi
+    ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
+esac

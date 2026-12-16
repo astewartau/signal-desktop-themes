@@ -1,0 +1,23 @@
+/* Glass for Signal's main window, which everforest-main.js makes
+   transparent. The page background is a translucent Everforest tint; the
+   app's surfaces are cleared or lightly tinted so it shows through, and KWin
+   blurs what is behind the window. Menus, dialogs and message bubbles keep
+   their own colours. */
+
+:root {
+  --axo-color-surface-primary: transparent;
+  --axo-color-surface-secondary: light-dark(#e6e2cc40, #1e232640);
+  --axo-color-surface-tertiary: light-dark(#e0dcc766, #2e383c66);
+}
+
+html {
+  background: transparent !important;
+}
+
+body {
+  background: linear-gradient(160deg, #fdf6e3c4, #f4f0d9b8) !important;
+}
+
+body.dark-theme {
+  background: linear-gradient(160deg, #272e33bd, #1e2326c4) !important;
+}

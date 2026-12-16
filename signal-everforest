@@ -1,0 +1,67 @@
+#!/bin/bash
+# Everforest theme for Signal Desktop (Arch package signal-desktop).
+#
+#   sudo ./signal-everforest install    copy the theme in, patch the app, add the pacman hook
+#   sudo ./signal-everforest apply      (re)patch the app; the pacman hook runs this
+#   sudo ./signal-everforest uninstall  put the original app back, remove the theme and hook
+#
+# patch_asar.py builds a patched app.asar from the package's own one: the
+# stylesheets recoloured by recolour.py, plus a small loader that runs
+# everforest-main.js (the glass window). Errors go to
+# ~/.config/Signal/logs/everforest.log. The original app.asar is kept as
+# app.asar.orig next to the installed theme. Restart Signal afterwards.
+set -euo pipefail
+
+RES=/usr/lib/signal-desktop/resources
+SHARE=/usr/local/share/signal-everforest
+HOOK=/etc/pacman.d/hooks/signal-everforest.hook
+FILES=(signal-everforest everforest-glass.css patch_asar.py recolour.py loader.js everforest-main.js)
+
+die() { echo "signal-everforest: $*" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || die "run with sudo"
+
+apply() {
+  [[ -f $SHARE/patch_asar.py ]] || die "not installed: run 'install' first"
+  [[ -f $RES/app.asar ]] || die "$RES/app.asar not found"
+  # A package install or upgrade leaves its own archive: keep that one, and
+  # always build from it.
+  python3 -I "$SHARE/patch_asar.py" --check "$RES/app.asar" || cp "$RES/app.asar" "$SHARE/app.asar.orig"
+  python3 -I "$SHARE/patch_asar.py" "$SHARE/app.asar.orig" "$RES/app.asar" "$SHARE/loader.js"
+}
+
+case ${1:-} in
+  install)
+    here=$(dirname "$(readlink -f "$0")")
+    install -d "$SHARE" /etc/pacman.d/hooks
+    for f in "${FILES[@]}"; do
+      [[ -f $here/$f ]] || die "$f must sit next to this script"
+      install -m 644 "$here/$f" "$SHARE/$f"
+    done
+    chmod 755 "$SHARE/signal-everforest"
+    cat >"$HOOK" <<EOF
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = signal-desktop
+
+[Action]
+Description = Applying the Everforest theme to Signal Desktop...
+When = PostTransaction
+Exec = $SHARE/signal-everforest apply
+EOF
+    apply
+    echo "Installed. Quit Signal completely and start it again."
+    ;;
+  apply) apply ;;
+  uninstall)
+    if [[ -f $SHARE/app.asar.orig ]] && python3 -I "$SHARE/patch_asar.py" --check "$RES/app.asar"; then
+      cp "$SHARE/app.asar.orig" "$RES/app.asar.tmp" && mv "$RES/app.asar.tmp" "$RES/app.asar"
+      echo "restored the original app.asar"
+    fi
+    rm -f "$HOOK"
+    rm -rf "$SHARE"
+    echo "Removed. Quit Signal completely and start it again."
+    ;;
+  *) sed -n '2,12p' "$0"; exit 1 ;;
+esac
