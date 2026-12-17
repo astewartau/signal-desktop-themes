@@ -1,8 +1,8 @@
 /* Glass for Signal's main window, which everforest-main.js makes
-   transparent. The page background is a translucent Everforest tint; the
-   app's surfaces are cleared or lightly tinted so it shows through, and KWin
-   blurs what is behind the window. Menus, dialogs and message bubbles keep
-   their own colours. */
+   transparent and frameless. The page background is a translucent
+   Everforest tint; the app's surfaces are cleared or lightly tinted so it
+   shows through, and KWin blurs what is behind the window. Menus, dialogs
+   and message bubbles keep their own colours. */
 
 :root {
   --axo-color-surface-primary: transparent;
@@ -20,4 +20,65 @@ body {
 
 body.dark-theme {
   background: linear-gradient(160deg, #272e33bd, #1e2326c4) !important;
+}
+
+/* Rounded window corners and a hairline edge, since there is no system
+   frame; square when maximised or full screen. */
+html:not(.ef-maximized) body {
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px light-dark(#5c6a7226, #d3c6aa1f);
+}
+
+/* Title bar: Signal keeps this space above its headers for macOS's title
+   bar; here it holds the window buttons and drags the window. */
+body:not(.full-screen) {
+  --title-bar-drag-area-height: calc(36px / var(--zoom-factor));
+}
+
+#ef-drag {
+  position: fixed;
+  top: 0;
+  inset-inline: 0;
+  height: var(--title-bar-drag-area-height);
+  z-index: 9000; /* as Signal's own macOS drag area, so its overlays stay on top */
+  -webkit-app-region: drag;
+}
+
+#ef-wc {
+  position: fixed;
+  top: 5px;
+  inset-inline-end: 10px;
+  z-index: 2147483647;
+  display: flex;
+  gap: 6px;
+  -webkit-app-region: no-drag;
+}
+
+#ef-wc button {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  cursor: default;
+  color: var(--axo-color-label-secondary);
+  background: var(--axo-color-fill-primary);
+  transition: background 0.15s, color 0.15s;
+}
+
+#ef-wc button:hover {
+  color: var(--axo-color-label-primary);
+  background: var(--axo-color-fill-secondary);
+}
+
+#ef-wc .ef-wc-menu {
+  margin-inline-end: 6px;
+}
+
+#ef-wc .ef-wc-close:hover {
+  color: #2d353b;
+  background: #e67e80;
 }
