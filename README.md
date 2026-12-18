@@ -1,6 +1,6 @@
 # Signal Desktop themes
 
-Themes for Signal Desktop on Linux, with an in-app theme picker and optional frosted glass on KDE Plasma. It comes with [Everforest](https://github.com/sainnhe/everforest) in two contrasts; a new theme is one file of colours, the same file [claude-desktop-themes](https://github.com/astewartau/claude-desktop-themes) uses.
+Themes for Signal Desktop on Linux, with an in-app theme picker and optional frosted glass on KDE Plasma. It comes with [Everforest](https://github.com/sainnhe/everforest) in two contrasts and [Gruvbox](https://github.com/morhetz/gruvbox); a new theme is one file of colours, the same file [claude-desktop-themes](https://github.com/astewartau/claude-desktop-themes) uses.
 
 - **The whole app themed** in the theme's dark and light palettes. It follows Signal's light/dark setting.
 - **A theme picker** in the title bar switches themes instantly.
@@ -97,4 +97,4 @@ Adding or switching a theme never touches the app again. Your choice is kept in 
 
 ## Licence
 
-MIT. The Everforest palette is by [sainnhe](https://github.com/sainnhe/everforest), also MIT.
+MIT. The Everforest palette is by [sainnhe](https://github.com/sainnhe/everforest) and the Gruvbox palette by [morhetz](https://github.com/morhetz/gruvbox), both also MIT.
