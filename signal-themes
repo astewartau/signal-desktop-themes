@@ -1,0 +1,125 @@
+#!/bin/bash
+# Themes for Signal Desktop (Arch package signal-desktop).
+#
+#   sudo ./signal-themes install [THEME]   install the engine and the themes in themes/, patch the
+#                                          app, add the pacman hook (THEME is the default: everforest)
+#   sudo signal-themes add FILE.json       add or update a theme from its theme file
+#   signal-themes use THEME                switch theme (as yourself; or use the app's theme picker)
+#   signal-themes list                     installed themes; * marks yours
+#   sudo signal-themes glass on|off        translucent, frameless main window, for a compositor blur
+#   sudo signal-themes apply               re-patch the app and rebuild the themes; the pacman hook runs this
+#   sudo signal-themes uninstall           put the original app back, remove everything
+#
+# patch_asar.py adds a small loader to app.asar that runs main.js from
+# /usr/local/share/signal-themes. Signal writes its colours into its
+# stylesheets, so gen.py builds each theme file into recoloured copies of
+# them (built/<theme>/), which main.js serves in place of Signal's own.
+# Adding or switching a theme needs no new patch; a Signal upgrade rebuilds
+# them from its new stylesheets. The original app.asar is kept there as
+# app.asar.orig. Restart Signal after install, glass or uninstall.
+set -euo pipefail
+
+RES=/usr/lib/signal-desktop/resources
+SHARE=/usr/local/share/signal-themes
+BIN=/usr/local/bin/signal-themes
+HOOK=/etc/pacman.d/hooks/signal-themes.hook
+ENGINE=(main.js window.css loader.js patch_asar.py gen.py)
+CHOICE=$HOME/.config/Signal/signal-themes.json
+
+die() { echo "signal-themes: $*" >&2; exit 1; }
+root() { [[ $EUID -eq 0 ]] || die "run with sudo"; }
+
+# Build a theme file into built/<id>, the id being the file's name.
+add() {
+  local file=$1 id
+  id=$(basename "$file" .json)
+  [[ $id =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "$file: name it like my-theme.json"
+  python3 -I "$SHARE/gen.py" "$file" "$SHARE/app.asar.orig" "$SHARE/built/.$id"
+  rm -rf "${SHARE:?}/built/$id"
+  mv "$SHARE/built/.$id" "$SHARE/built/$id"
+  [[ $(readlink -f "$file") == "$SHARE/themes/$id.json" ]] || install -m 644 "$file" "$SHARE/themes/$id.json"
+  echo "added $id"
+}
+
+apply() {
+  [[ -f $SHARE/patch_asar.py ]] || die "not installed: run 'install' first"
+  [[ -f $RES/app.asar ]] || die "$RES/app.asar not found"
+  # A package install or upgrade leaves its own archive: keep that one, and
+  # always build from it.
+  python3 -I "$SHARE/patch_asar.py" --check "$RES/app.asar" || cp "$RES/app.asar" "$SHARE/app.asar.orig"
+  python3 -I "$SHARE/patch_asar.py" "$SHARE/app.asar.orig" "$RES/app.asar" "$SHARE/loader.js"
+  for t in "$SHARE"/themes/*.json; do add "$t"; done
+}
+
+case ${1:-} in
+  install)
+    root
+    here=$(dirname "$(readlink -f "$0")")
+    [[ -d $here/engine && -d $here/themes ]] || die "run install from the repository"
+    install -d "$SHARE/themes" "$SHARE/built" /etc/pacman.d/hooks
+    for f in "${ENGINE[@]}"; do install -m 644 "$here/engine/$f" "$SHARE/$f"; done
+    install -m 755 "$here/signal-themes" "$SHARE/signal-themes"
+    ln -sf "$SHARE/signal-themes" "$BIN"
+    for t in "$here"/themes/*.json; do install -m 644 "$t" "$SHARE/themes/"; done
+    default=${2:-everforest}
+    [[ -f $SHARE/themes/$default.json ]] || die "no theme $default"
+    echo "$default" >"$SHARE/default"
+    cat >"$HOOK" <<EOF
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = signal-desktop
+
+[Action]
+Description = Applying Signal Desktop themes...
+When = PostTransaction
+Exec = $SHARE/signal-themes apply
+EOF
+    apply
+    echo "Installed. Quit Signal completely and start it again."
+    ;;
+  add)
+    root
+    [[ -f ${2:-} ]] || die "usage: signal-themes add FILE.json"
+    [[ -f $SHARE/app.asar.orig ]] || die "not installed: run 'install' first"
+    add "$2"
+    ;;
+  use)
+    [[ $EUID -ne 0 ]] || die "run as yourself, without sudo"
+    [[ -d $SHARE/built/${2:-.missing} ]] || die "no theme ${2:-}; see: signal-themes list"
+    mkdir -p "$(dirname "$CHOICE")"
+    printf '{"theme": "%s"}\n' "$2" >"$CHOICE"
+    echo "Theme $2. Restart Signal, or pick it in the app's theme menu to switch now."
+    ;;
+  list)
+    mine=$(sed -n 's/.*"theme": *"\([^"]*\)".*/\1/p' "$CHOICE" 2>/dev/null || true)
+    [[ -n $mine && -d $SHARE/built/$mine ]] || mine=$(cat "$SHARE/default" 2>/dev/null || true)
+    for d in "$SHARE"/built/*/; do
+      [[ -d $d ]] || continue
+      id=$(basename "$d")
+      [[ $id == "$mine" ]] && echo "* $id" || echo "  $id"
+    done
+    ;;
+  glass)
+    root
+    case ${2:-} in
+      on) rm -f "$SHARE/no-glass" ;;
+      off) touch "$SHARE/no-glass" ;;
+      *) die "usage: signal-themes glass on|off" ;;
+    esac
+    echo "Glass ${2}. Restart Signal."
+    ;;
+  apply) root; apply ;;
+  uninstall)
+    root
+    if [[ -f $SHARE/app.asar.orig ]] && python3 -I "$SHARE/patch_asar.py" --check "$RES/app.asar"; then
+      cp "$SHARE/app.asar.orig" "$RES/app.asar.tmp" && mv "$RES/app.asar.tmp" "$RES/app.asar"
+      echo "restored the original app.asar"
+    fi
+    rm -f "$HOOK" "$BIN"
+    rm -rf "$SHARE"
+    echo "Removed. Restart Signal."
+    ;;
+  *) sed -n '2,20p' "$0"; exit 1 ;;
+esac

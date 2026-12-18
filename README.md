@@ -1,10 +1,11 @@
-# Everforest for Signal Desktop
+# Signal Desktop themes
 
-An [Everforest](https://github.com/sainnhe/everforest) theme for Signal Desktop on Linux, with optional frosted glass on KDE Plasma.
+Themes for Signal Desktop on Linux, with an in-app theme picker and optional frosted glass on KDE Plasma. It comes with [Everforest](https://github.com/sainnhe/everforest) in two contrasts; a new theme is one file of colours, the same file [claude-desktop-themes](https://github.com/astewartau/claude-desktop-themes) uses.
 
-- **Everforest Dark and Light** throughout the app. It follows Signal's light/dark setting. Signal's blue becomes Everforest green.
-- **Glass window**: the main window turns translucent with an Everforest tint, so a blur behind it shows through. On KDE Plasma 6 (Wayland), `kwin-blur` adds that blur.
-- **Its own title bar**: the window is frameless, with rounded corners and round Everforest buttons for the app menu (File, Edit, View…), minimise, maximise and close. Drag the window by the strip along the top.
+- **The whole app themed** in the theme's dark and light palettes. It follows Signal's light/dark setting.
+- **A theme picker** in the title bar switches themes instantly.
+- **Glass window**: the main window turns translucent with the theme's tint, so a blur behind it shows through. On KDE Plasma 6 (Wayland), `kwin-blur` adds that blur.
+- **Its own title bar**: the glass window is frameless, with rounded corners and round buttons for the theme picker, the app menu (File, Edit, View…), minimise, maximise and close. Drag the window by the strip along the top.
 
 This is an unofficial modification, not affiliated with Signal. It patches the installed app, so an app update can break it until it's adjusted; the installer keeps the original and can put it back.
 
@@ -17,14 +18,14 @@ This is an unofficial modification, not affiliated with Signal. It patches the i
 ## Install
 
 ```bash
-git clone https://github.com/astewartau/signal-desktop-everforest.git
-cd signal-desktop-everforest
-sudo ./signal-everforest install
+git clone https://github.com/astewartau/signal-desktop-themes.git
+cd signal-desktop-themes
+sudo ./signal-themes install              # or: install everforest-hard
 ```
 
 Quit Signal completely (including from the system tray) and start it again.
 
-The installer adds a pacman hook, so the theme is applied again after every `signal-desktop` upgrade, recoloured from the new version's own stylesheets.
+The installer adds a pacman hook, so after every `signal-desktop` upgrade the app is patched again and the themes are rebuilt from the new version's stylesheets.
 
 ### Frosted blur (KDE Plasma 6, Wayland)
 
@@ -33,30 +34,66 @@ yay -S kwin-effects-better-blur-dx
 ./kwin-blur on        # optional strength 1-15
 ```
 
-`kwin-blur` turns off KWin's own blur effect, which conflicts with Better Blur DX, and adds Signal to the windows Better Blur DX blurs. Windows already on that list (such as Claude Desktop with [claude-desktop-everforest](https://github.com/astewartau/claude-desktop-everforest)) keep their blur, and other windows that ask for blur, like panels, still get it. `./kwin-blur off` takes Signal off the list, and switches back to KWin's own blur when nothing is left on it.
+`kwin-blur` turns off KWin's own blur effect, which conflicts with Better Blur DX, and adds Signal to the windows Better Blur DX blurs. Windows already on that list (such as Claude Desktop with claude-desktop-themes) keep their blur, and other windows that ask for blur, like panels, still get it. `./kwin-blur off` takes Signal off the list, and switches back to KWin's own blur when nothing is left on it.
+
+## Using it
+
+Pick a theme with the half-filled circle in the title bar. Or from a terminal:
+
+```bash
+signal-themes list                  # installed themes; * marks yours
+signal-themes use everforest-hard   # takes effect when Signal restarts
+sudo signal-themes glass off        # KDE's own frame and a solid window; restart Signal
+```
 
 ## Uninstall
 
 ```bash
-sudo ./signal-everforest uninstall
+sudo signal-themes uninstall
 ./kwin-blur off
 ```
 
 This restores the original app and removes the hook. Restart Signal afterwards.
 
-## Customising
+## Adding a theme
 
-- **Colours**: `recolour.py`. `DARK_RAMP` and `LIGHT_RAMP` map Signal's greys to Everforest's, `ACCENTS` and `HUE_OVERRIDES` decide where its colours go. Edit it, then `sudo ./signal-everforest install` and restart Signal. To see the result on one stylesheet first: `python3 recolour.py in.css out.css`.
-- **Glass**: `everforest-glass.css`, which the app reads at startup, so changes need only a restart: edit the copy in `/usr/local/share/signal-everforest` (or reinstall). To keep the theme without the glass and title bar (back to KDE's own frame), delete that file and restart.
+A theme is one file in `themes/`, named for the theme (`themes/gruvbox.json` appears as `gruvbox`). It gives the theme's name and its palette by role, for `dark` and `light`. [`themes/everforest.json`](themes/everforest.json) is a complete example. The format is shared with claude-desktop-themes, so a theme written for one works in the other.
+
+| Role | Meaning | Signal needs it in |
+|---|---|---|
+| `bg_dim` | the deepest background | dark |
+| `bg0` | the main background | both |
+| `bg1` … `bg5` | backgrounds stepping towards the text colour | both (`bg4` light only) |
+| `grey0` | the dimmest text | dark |
+| `grey1`, `grey2` | muted text | `grey1` light, `grey2` both |
+| `fg` | the main text | both |
+| `fg_bright` | the brightest text | dark |
+| `red` `orange` `yellow` `green` `aqua` `blue` `purple` | accents | both |
+
+Other roles in the shared format (`bg_raised`, `fg_dim`, `bg_red` …) are used by claude-desktop-themes and ignored here, so include them if you want the theme to work in both.
+
+How a theme is applied: Signal's greys map by lightness onto the backgrounds and text roles, every other colour keeps its lightness and takes the nearest accent's hue, and the glass tint comes from `bg0`, `bg1` and `bg_dim`; `red` is the close button. Signal's own blue (buttons, links, your message bubbles) goes to `blue`, or to the accent named in an optional `"signal": {"accent": "green"}`.
+
+To try a theme without a pull request:
+
+```bash
+sudo signal-themes add path/to/mytheme.json
+```
+
+It shows up in the picker after Signal restarts. To share it, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## How it works
 
-Signal writes most of its colours straight into its stylesheets rather than taking them from a palette, so the theme recolours the stylesheets themselves:
+Signal writes most of its colours straight into its stylesheets rather than taking them from a palette, so a theme is applied by recolouring the stylesheets themselves:
 
-- `patch_asar.py` builds a new `app.asar` from the package's own one. It runs `recolour.py` over `manifest.css`, `tailwind.css` and `quill.css`, which maps every colour: greys by lightness to Everforest Dark Hard (rules under `.dark-theme`, and the dark half of `light-dark()`) or Everforest Light (the rest); colours keep their lightness and take the nearest Everforest accent's hue. It also adds a small loader and makes it the entry point. The rest of the archive is unchanged, and the original is kept as `/usr/local/share/signal-everforest/app.asar.orig`.
-- The loader runs `everforest-main.js` from `/usr/local/share/signal-everforest`, then starts the app as usual. That script creates the main window transparent and frameless, adds `everforest-glass.css` to it, and adds the title bar buttons. The title bar uses the space Signal keeps above its headers for the macOS title bar (`--title-bar-drag-area-height`), switched on by the glass sheet.
+- `engine/patch_asar.py` adds a small loader to the app's `app.asar` and makes it the entry point. The rest of the archive is unchanged, and the original is kept as `/usr/local/share/signal-themes/app.asar.orig`.
+- `engine/gen.py` builds each theme file into recoloured copies of Signal's `manifest.css`, `tailwind.css` and `quill.css`, plus the theme's glass, in `/usr/local/share/signal-themes/built/<theme>/`. It maps every colour: greys by lightness to the theme's dark palette (rules under `.dark-theme`, and the dark half of `light-dark()`) or its light palette (the rest); colours keep their lightness and take the nearest accent's hue.
+- The loader runs `engine/main.js` from `/usr/local/share/signal-themes`, then starts the app as usual. That script:
+  - wraps Signal's own `file://` handler, so the three stylesheets come from the chosen theme and every other file still goes through Signal's checks;
+  - creates the main window transparent and frameless, and adds the theme's glass and `engine/window.css` (corners, title bar, buttons) to it. The title bar uses the space Signal keeps above its headers for the macOS title bar (`--title-bar-drag-area-height`);
+  - draws the theme picker, and switches themes in place by having each window load its stylesheets again.
 
-A few colours Signal sets from JavaScript, such as avatar colours, keep Signal's own. Errors go to `~/.config/Signal/logs/everforest.log`.
+Adding or switching a theme never touches the app again. Your choice is kept in `~/.config/Signal/signal-themes.json`. A few colours Signal sets from JavaScript, such as avatar colours, keep Signal's own. Errors go to `~/.config/Signal/logs/signal-themes.log`.
 
 ## Licence
 

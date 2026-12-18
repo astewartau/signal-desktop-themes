@@ -4,7 +4,7 @@
 # window by its class. It replaces KWin's own blur effect, which it conflicts
 # with; other windows that ask for blur still get it. Signal's classes are
 # added to the effect's list, so other apps blurred the same way (such as
-# claude-desktop-everforest) keep their blur. Run as your own user.
+# claude-desktop-themes) keep their blur. Run as your own user.
 #
 #   ./kwin-blur on [strength]   blur Signal (strength 1-15; default: leave as set, or 7)
 #   ./kwin-blur off             stop blurring Signal; with no classes left, back to KWin's own blur

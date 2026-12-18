@@ -1,15 +1,13 @@
-"""Build Signal Desktop's app.asar with the Everforest theme.
+"""Add the themes loader to Signal Desktop's app.asar.
 
-Reads the package's own archive and writes a patched copy:
-- the stylesheets in STYLESHEETS are recoloured by recolour.py;
-- a loader (bundles/everforest.js) is added and package.json's "main" points
-  at it. The loader runs the theme's main-process code, then the app's real
-  entry point.
-Changed files are appended to the archive and the header points at them; the
-rest is untouched.
+Reads the package's own archive and writes a copy with two files appended
+and the header pointing at them: the loader (bundles/signal-themes.js) and a
+package.json whose "main" is the loader. The loader runs the engine's
+main-process code, then the app's real entry point. The rest of the archive
+is untouched; the themes' stylesheets are served by the engine at runtime.
 
-Usage: python3 patch_asar.py <original app.asar> <output app.asar> <loader.js>
-       python3 patch_asar.py --check <app.asar>   (exit 0 if patched)
+Usage: python3 patch_asar.py ORIGINAL_APP.ASAR OUTPUT_APP.ASAR LOADER.JS
+       python3 patch_asar.py --check APP.ASAR   (exit 0 if patched)
 """
 import hashlib
 import json
@@ -17,11 +15,7 @@ import os
 import struct
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from recolour import recolour_css  # noqa: E402
-
-LOADER = "bundles/everforest.js"
-STYLESHEETS = ["stylesheets/manifest.css", "stylesheets/tailwind.css", "stylesheets/quill.css"]
+LOADER = "bundles/signal-themes.js"
 BLOCK = 4 * 1024 * 1024
 
 
@@ -77,7 +71,7 @@ def file_bytes(data, e):
 
 def is_patched(header, data):
     pkg = json.loads(file_bytes(data, node(header, "package.json")))
-    return pkg["main"] == LOADER
+    return "signalThemesRealMain" in pkg
 
 
 def main():
@@ -97,25 +91,17 @@ def main():
         parent["files"][name] = entry(content, len(data))
         data.extend(content)
 
-    for path in STYLESHEETS:
-        try:
-            css = file_bytes(data, node(header, path)).decode("utf-8")
-        except KeyError:
-            print(f"skipping {path}: not in the archive")
-            continue
-        put(path, recolour_css(css).encode("utf-8"))
-
     pkg = json.loads(file_bytes(data, node(header, "package.json")))
     real = pkg["main"]
     loader = open(loader_path, "rb").read().replace(
         b"__REAL_MAIN__", json.dumps("../" + real).encode())
     put(LOADER, loader)
     pkg["main"] = LOADER
-    pkg["everforestRealMain"] = real
+    pkg["signalThemesRealMain"] = real
     put("package.json", json.dumps(pkg, indent=2).encode())
 
     write(output, header, bytes(data))
-    print(f"wrote {output}")
+    print(f"patched {output}")
 
 
 if __name__ == "__main__":
