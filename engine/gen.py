@@ -312,6 +312,54 @@ def recolour_css(css, pal):
     return "".join(out)
 
 
+# --- colours Signal sets from JavaScript --------------------------------------
+
+# Avatars and chat bubbles get their colours as inline CSS variables, from
+# preset tables in one of Signal's bundles. Each preset's own hex value ends
+# up in the element's style attribute, so a rule matching it can replace the
+# variable; colours a user mixed themselves are left alone.
+HEX = r"#[0-9a-fA-F]{6}"
+AVATAR = re.compile(rf"(A\d{{3}}):\{{bg:t\(`({HEX})`\),fg:t\(`({HEX})`\)\}}")
+GRADIENT = re.compile(rf"(\w+):\{{deg:(\d+),start:t\(`({HEX})`\),end:t\(`({HEX})`\)\}}")
+SOLID = re.compile(rf"(\w+):t\(`({HEX})`\)")
+
+
+def preset_bundle(header, data):
+    """The bundle holding the avatar and chat bubble presets, or None."""
+    try:
+        chunks = patch_asar.node(header, "bundles/chunks")["files"]
+    except KeyError:
+        return None
+    for name, e in chunks.items():
+        if not name.endswith(".js") or "offset" not in e:
+            continue
+        js = patch_asar.file_bytes(data, e).decode("utf-8", "replace")
+        if "Missing solid preset" in js and "Missing chat gradrient" in js:
+            return js
+    return None
+
+
+def preset_css(js, pal):
+    def c(h, mode):
+        return fmt(pal.map(lab_of(h), mode))
+
+    rules = []
+    for _, bg, fg in AVATAR.findall(js):
+        rules.append(f'[style*="--module-Avatar__contents-bg"][style*="{bg}" i]'
+                     f"{{--module-Avatar__contents-bg:{c(bg, 'light')} !important;"
+                     f"--module-Avatar__contents-fg:{c(fg, 'light')} !important}}")
+    bubble = '[style*="--module-message__container-bg"][style*="{}" i]{{--module-message__container-bg:{} !important}}'
+    for _, deg, start, end in GRADIENT.findall(js):
+        rules.append(bubble.format(start, f"linear-gradient({deg}deg, {c(start, 'dark')}, {c(end, 'dark')})"))
+    # The solid presets: the table just before the solid-preset lookup.
+    at = js.find("Missing solid preset")
+    table_start = js.rfind("let n={", 0, at)
+    table = js[table_start:js.find("}", table_start)]
+    for _, solid in SOLID.findall(table):
+        rules.append(bubble.format(solid, c(solid, "dark")))
+    return "\n/* Avatar and chat bubble presets, set by Signal from JavaScript. */\n" + "\n".join(rules) + "\n"
+
+
 # --- glass ------------------------------------------------------------------
 
 def rgba(hex_colour, alpha):
@@ -347,14 +395,20 @@ def main():
     pal = Palette(theme)
     header, data = patch_asar.read(asar)
     os.makedirs(outdir, exist_ok=True)
+    presets = preset_bundle(header, data)
+    if presets is None:
+        print(f"no avatar and bubble presets found in {asar}; they keep Signal's colours")
     for name in STYLESHEETS:
         try:
             css = patch_asar.file_bytes(data, patch_asar.node(header, "stylesheets/" + name)).decode("utf-8")
         except KeyError:
             print(f"skipping {name}: not in {asar}")
             continue
+        css = recolour_css(css, pal)
+        if name == "manifest.css" and presets is not None:
+            css += preset_css(presets, pal)
         with open(os.path.join(outdir, name), "w", encoding="utf-8") as f:
-            f.write(recolour_css(css, pal))
+            f.write(css)
     with open(os.path.join(outdir, "glass.css"), "w", encoding="utf-8") as f:
         f.write(glass_css(theme))
     with open(os.path.join(outdir, "theme.json"), "w", encoding="utf-8") as f:

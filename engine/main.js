@@ -187,11 +187,13 @@ function useTheme(id) {
       if (m) link.href = m[1] + "?theme=" + stamp;
     }
   })()`;
-  for (const win of electron.BrowserWindow.getAllWindows()) {
-    if (win.isDestroyed()) continue;
-    win.webContents.executeJavaScript(reload).catch((err) => log(`theme switch failed: ${err.message}`));
-    if (glassWindows.has(win)) insertGlass(win);
+  // Every page, not BrowserWindow.getAllWindows(): that list is empty for
+  // windows made from the glass subclass.
+  for (const contents of electron.webContents.getAllWebContents()) {
+    if (contents.isDestroyed() || !contents.getURL().startsWith("file:")) continue;
+    contents.executeJavaScript(reload).catch((err) => log(`theme switch failed: ${err.message}`));
   }
+  for (const win of glassWindows) if (!win.isDestroyed()) insertGlass(win);
 }
 
 function addWindowControls(win) {

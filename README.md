@@ -93,7 +93,7 @@ Signal writes most of its colours straight into its stylesheets rather than taki
   - creates the main window transparent and frameless, and adds the theme's glass and `engine/window.css` (corners, title bar, buttons) to it. The title bar uses the space Signal keeps above its headers for the macOS title bar (`--title-bar-drag-area-height`);
   - draws the theme picker, and switches themes in place by having each window load its stylesheets again.
 
-Adding or switching a theme never touches the app again. Your choice is kept in `~/.config/Signal/signal-themes.json`. A few colours Signal sets from JavaScript, such as avatar colours, keep Signal's own. Errors go to `~/.config/Signal/logs/signal-themes.log`.
+Adding or switching a theme never touches the app again. Your choice is kept in `~/.config/Signal/signal-themes.json`. Avatars and chat bubbles get their colours from preset tables in Signal's JavaScript, as inline variables; `gen.py` reads those tables from the app and adds rules to the theme that replace each preset, so the default avatars and bubble colours follow the theme while chat colours you mixed yourself stay as they are. Errors go to `~/.config/Signal/logs/signal-themes.log`.
 
 ## Licence
 
